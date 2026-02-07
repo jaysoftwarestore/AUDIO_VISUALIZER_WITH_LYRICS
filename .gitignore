@@ -1,0 +1,32 @@
+# Virtual environment
+venv/
+.venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.Python
+
+# Build
+build/
+dist/
+*.egg-info/
+*.spec
+
+# Temp files
+temp/
+outputs/
+*.log
+
+# IDE
+.vscode/
+.idea/
+
+# Data
+data/
+
+# Models cache
+.cache/
+models/
