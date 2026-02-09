@@ -627,6 +627,280 @@ def generate_v3(
 
 
 @app.command()
+def visualize(
+    audio: Path = typer.Option(
+        ...,
+        "--audio", "-a",
+        help="Path to input audio file",
+        exists=True
+    ),
+    output: Optional[Path] = typer.Option(
+        None,
+        "--output", "-o",
+        help="Output video path"
+    ),
+    style: str = typer.Option(
+        "circular",
+        "--style", "-s",
+        help="Visualizer style: circular, bars, wave"
+    ),
+    palette: str = typer.Option(
+        "neon",
+        "--palette",
+        help="Color palette: neon, fire, ocean, purple, rainbow"
+    ),
+    duration: Optional[float] = typer.Option(
+        None,
+        "--duration", "-d",
+        help="Limit to first N seconds"
+    ),
+    vertical: bool = typer.Option(
+        True,
+        "--vertical",
+        help="Vertical format for reels (1080x1920)"
+    ),
+    lyrics: Optional[str] = typer.Option(
+        None,
+        "--lyrics", "-l",
+        help="Lyrics text (each line on new line)"
+    ),
+    lyrics_file: Optional[Path] = typer.Option(
+        None,
+        "--lyrics-file",
+        help="Path to lyrics file (LRC, SRT, or TXT)"
+    ),
+    auto_sync: bool = typer.Option(
+        False,
+        "--auto-sync",
+        help="Auto-sync lyrics with audio using Whisper AI"
+    ),
+    lyrics_style: str = typer.Option(
+        "simple",
+        "--lyrics-style",
+        help="Lyrics text style: simple, minimal_glow, neon, neon_pink, graffiti, shadow_3d, karaoke"
+    ),
+    keep_frames: bool = typer.Option(
+        False,
+        "--keep-frames",
+        help="Keep temp frames after compositing"
+    ),
+    verbose: bool = typer.Option(
+        False,
+        "--verbose", "-v",
+        help="Verbose logging"
+    )
+) -> None:
+    """
+    🎨 AUDIO VISUALIZER - Professional Quality
+    
+    Creates smooth, professional visualizations:
+    - circular: Circular spectrum analyzer (Spotify-style)
+    - bars: Classic vertical bars with glow
+    - wave: Flowing waveform
+    - particles: Beat-reactive particle explosion
+    - spectrum: Full frequency spectrum display
+    
+    Perfect for Instagram Reels & TikTok!
+    """
+    setup_logging(verbose)
+    print_banner()
+    
+    from audio_visualizer import AudioVisualizer
+    
+    console.print(Panel("[bold cyan]🎨 AUDIO VISUALIZER[/bold cyan]", style="cyan"))
+    
+    # Setup output
+    if output is None:
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        output = Path(f"outputs/viz_{audio.stem}_{style}_{timestamp}.mp4")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    
+    # Dimensions
+    if vertical:
+        width, height = 1080, 1920  # Vertical for reels
+    else:
+        width, height = 1920, 1080  # Horizontal
+    
+    fps = 30
+    
+    try:
+        # ═══════════════════════════════════════════════════════════════
+        # Create Visualizer
+        # ═══════════════════════════════════════════════════════════════
+        console.print(f"  Style: [cyan]{style}[/cyan]")
+        console.print(f"  Palette: [magenta]{palette}[/magenta]")
+        console.print(f"  Format: {'Vertical (Reels)' if vertical else 'Horizontal'}")
+        
+        # Load lyrics if provided OR auto-transcribe
+        lyrics_overlay_obj = None
+        from lyrics_overlay import LyricsOverlay, match_lyrics_to_audio
+        
+        if lyrics or lyrics_file:
+            if lyrics_file and lyrics_file.exists():
+                ext = lyrics_file.suffix.lower()
+                # For timed files (LRC/SRT), use direct loading
+                if ext in ['.lrc', '.srt']:
+                    lyrics_overlay_obj = LyricsOverlay(
+                        width=width,
+                        height=height,
+                        font_size=60 if vertical else 48,
+                        position="bottom",
+                        text_style=lyrics_style
+                    )
+                    if ext == '.lrc':
+                        lyrics_overlay_obj.load_lrc(str(lyrics_file))
+                    else:
+                        lyrics_overlay_obj.load_srt(str(lyrics_file))
+                    console.print(f"  Lyrics: [green]Loaded from {lyrics_file.name}[/green]")
+                else:
+                    # Plain text - use Whisper to sync
+                    with open(lyrics_file, 'r', encoding='utf-8') as f:
+                        lyrics_text = f.read()
+                    console.print("  Lyrics: [yellow]Syncing with audio (Whisper)...[/yellow]")
+                    lyrics_overlay_obj = match_lyrics_to_audio(
+                        lyrics_text=lyrics_text,
+                        audio_path=str(audio),
+                        width=width,
+                        height=height
+                    )
+                    lyrics_overlay_obj.text_style = lyrics_style
+                    console.print(f"  Lyrics: [green]Synced {len(lyrics_overlay_obj.lyrics)} lines (word-level)[/green]")
+            elif lyrics:
+                # Always use Whisper for word-level sync
+                console.print("  Lyrics: [yellow]Syncing with audio (Whisper)...[/yellow]")
+                lyrics_overlay_obj = match_lyrics_to_audio(
+                    lyrics_text=lyrics,
+                    audio_path=str(audio),
+                    width=width,
+                    height=height
+                )
+                lyrics_overlay_obj.text_style = lyrics_style
+                console.print(f"  Lyrics: [green]Synced {len(lyrics_overlay_obj.lyrics)} lines (word-level)[/green]")
+        else:
+            # No lyrics provided - auto-transcribe from audio
+            console.print("  Lyrics: [yellow]Auto-transcribing from audio (Whisper)...[/yellow]")
+            lyrics_overlay_obj = match_lyrics_to_audio(
+                lyrics_text=None,  # Will trigger auto-transcription
+                audio_path=str(audio),
+                width=width,
+                height=height
+            )
+            lyrics_overlay_obj.text_style = lyrics_style
+            if lyrics_overlay_obj.lyrics:
+                console.print(f"  Lyrics: [green]Transcribed {len(lyrics_overlay_obj.lyrics)} lines (word-level)[/green]")
+        
+        console.print()
+        
+        visualizer = AudioVisualizer(
+            width=width,
+            height=height,
+            fps=fps,
+            style=style,
+            palette=palette
+        )
+        
+        # Temp directory
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        temp_frames_dir = Path(f"temp/viz_frames_{timestamp}")
+        temp_frames_dir.mkdir(parents=True, exist_ok=True)
+        
+        # ═══════════════════════════════════════════════════════════════
+        # Generate Frames
+        # ═══════════════════════════════════════════════════════════════
+        console.print(Panel("[bold]Generating Visualizer Frames[/bold]", style="blue"))
+        
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            BarColumn(),
+            TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
+            TimeElapsedColumn(),
+            console=console
+        ) as progress:
+            task = progress.add_task("Rendering...", total=100)
+            
+            def update_progress(current: int, total: int):
+                progress.update(task, completed=int(current * 100 / total))
+            
+            frame_paths = visualizer.generate_video(
+                audio_path=str(audio),
+                output_dir=temp_frames_dir,
+                duration=duration,
+                lyrics_overlay=lyrics_overlay_obj,
+                progress_callback=update_progress
+            )
+        
+        console.print(f"\n  [green]✓ Generated {len(frame_paths)} frames[/green]")
+        console.print()
+        
+        # ═══════════════════════════════════════════════════════════════
+        # Compose Video
+        # ═══════════════════════════════════════════════════════════════
+        console.print(Panel("[bold]Compositing Video[/bold]", style="blue"))
+        
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            TimeElapsedColumn(),
+            console=console
+        ) as progress:
+            task = progress.add_task("Compositing...", total=None)
+            
+            compositor = Compositor(fps=fps, config=config)
+            final_video = compositor.compose(
+                frames_dir=temp_frames_dir,
+                audio_path=audio,
+                output_path=output
+            )
+            
+            progress.update(task, completed=True)
+        
+        console.print(f"\n  [green]✓ Video composed: {final_video}[/green]")
+        
+        # Export lyrics if generated
+        if lyrics_overlay_obj and lyrics_overlay_obj.lyrics:
+            output_stem = output.stem if output else f"lyrics_{timestamp}"
+            output_dir = output.parent if output else Path(".")
+            
+            # Export LRC (editable timestamped lyrics)
+            lrc_path = output_dir / f"{output_stem}.lrc"
+            lyrics_overlay_obj.export_lrc(str(lrc_path))
+            console.print(f"  [cyan]✓ Lyrics exported: {lrc_path.name}[/cyan]")
+            
+            # Export SRT (subtitle format)
+            srt_path = output_dir / f"{output_stem}.srt"
+            lyrics_overlay_obj.export_srt(str(srt_path))
+            console.print(f"  [cyan]✓ Subtitles exported: {srt_path.name}[/cyan]")
+            
+            # Export JSON (with word-level timing if available)
+            json_path = output_dir / f"{output_stem}_lyrics.json"
+            lyrics_overlay_obj.export_json(str(json_path))
+            console.print(f"  [cyan]✓ JSON exported: {json_path.name}[/cyan]")
+        
+        # Cleanup
+        if not keep_frames:
+            cleanup_temp_frames(temp_frames_dir)
+            shutil.rmtree(temp_frames_dir, ignore_errors=True)
+        
+        console.print()
+        console.print(Panel(
+            f"[bold green]🎨 VISUALIZER COMPLETE![/bold green]\n\n"
+            f"Output: {final_video}\n"
+            f"Style: {style} | Palette: {palette}",
+            style="green"
+        ))
+        
+    except KeyboardInterrupt:
+        console.print("\n[yellow]Cancelled[/yellow]")
+        raise typer.Exit(0)
+        
+    except Exception as e:
+        console.print(f"\n[red]Error: {e}[/red]")
+        logger.exception("Visualizer failed")
+        raise typer.Exit(1)
+
+
+@app.command()
 def analyze_only(
     audio: Path = typer.Option(
         ...,
@@ -704,5 +978,268 @@ def version() -> None:
     console.print("Author: AI Pipeline Team")
 
 
+@app.command()
+def prepare_veo3(
+    audio: Path = typer.Option(
+        ...,
+        "--audio", "-a",
+        help="Path to input audio file",
+        exists=True
+    ),
+    output_dir: Optional[Path] = typer.Option(
+        None,
+        "--output-dir", "-o",
+        help="Output directory for chunks (default: outputs/veo_dataset)"
+    ),
+    segment_length: float = typer.Option(
+        8.0,
+        "--segment-len", "-s",
+        help="Target segment duration in seconds"
+    ),
+    fps: int = typer.Option(
+        30,
+        "--fps", "-f",
+        help="Frames per second for analysis"
+    ),
+    extract_lyrics: bool = typer.Option(
+        True,
+        "--lyrics/--no-lyrics",
+        help="Extract lyrics using Whisper (local)"
+    ),
+    export_mel: bool = typer.Option(
+        True,
+        "--mel/--no-mel",
+        help="Export mel spectrograms as .npy files"
+    ),
+    whisper_model: str = typer.Option(
+        "base",
+        "--whisper-model",
+        help="Whisper model size: tiny, base, small, medium, large"
+    ),
+    verbose: bool = typer.Option(
+        False,
+        "--verbose", "-v",
+        help="Verbose logging"
+    )
+) -> None:
+    """
+    🎬 PREPARE VEO3 DATASET (Complete Local Pipeline)
+    
+    Generate Veo3-compatible training data from audio:
+    - Splits audio into section-aware chunks (~8s each)
+    - Extracts lyrics with word timestamps (Whisper)
+    - Generates mel spectrograms for audio conditioning
+    - Auto-creates visual prompts from audio + lyrics
+    - Adds beat-synced camera keyframes
+    
+    100% Local - No external API calls required.
+    
+    Output: MP3 + JSON + MEL files in outputs/veo_dataset/
+    """
+    setup_logging(verbose)
+    print_banner()
+    
+    from veo3_preprocessor import Veo3Preprocessor
+    
+    console.print(Panel("[bold cyan]🎬 VEO3 DATASET GENERATOR[/bold cyan]", style="cyan"))
+    
+    # Set default output
+    if output_dir is None:
+        output_dir = Path("outputs/veo_dataset")
+    
+    console.print(f"[dim]Audio:      {audio}[/dim]")
+    console.print(f"[dim]Output:     {output_dir}[/dim]")
+    console.print(f"[dim]Segment:    {segment_length}s[/dim]")
+    console.print(f"[dim]FPS:        {fps}[/dim]")
+    console.print(f"[dim]Lyrics:     {'✓ Whisper ' + whisper_model if extract_lyrics else '✗ Disabled'}[/dim]")
+    console.print(f"[dim]Mel Export: {'✓ Enabled' if export_mel else '✗ Disabled'}[/dim]")
+    console.print()
+    
+    try:
+        preprocessor = Veo3Preprocessor(
+            target_duration=segment_length,
+            fps=fps,
+            extract_lyrics=extract_lyrics,
+            export_mel=export_mel,
+            whisper_model=whisper_model
+        )
+        
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            BarColumn(),
+            TimeElapsedColumn(),
+            console=console
+        ) as progress:
+            task = progress.add_task("Processing...", total=None)
+            
+            json_files = preprocessor.process(str(audio), str(output_dir))
+            
+            progress.update(task, completed=True)
+        
+        console.print(f"\n[green]✓ Generated {len(json_files)} chunk pairs[/green]")
+        console.print(f"[dim]Output directory: {output_dir}[/dim]")
+        
+        # Show sample output structure
+        if json_files:
+            console.print(f"\n[bold]📁 Output files per chunk:[/bold]")
+            console.print(f"  🎵 .mp3  - Audio segment")
+            console.print(f"  📄 .json - Complete Veo3 data")
+            if export_mel:
+                console.print(f"  📊 .npy  - Mel spectrogram")
+            
+            console.print(f"\n[dim]Sample files:[/dim]")
+            for f in json_files[:3]:
+                console.print(f"  📄 {f.name}")
+            if len(json_files) > 3:
+                console.print(f"  ... and {len(json_files) - 3} more")
+                
+    except Exception as e:
+        console.print(f"[red]Error: {e}[/red]")
+        if verbose:
+            import traceback
+            traceback.print_exc()
+        raise typer.Exit(1)
+
+
+@app.command()
+def ray_server(
+    port: int = typer.Option(
+        4001,
+        "--port", "-p",
+        help="API server port"
+    ),
+    workers: int = typer.Option(
+        2,
+        "--workers", "-w",
+        help="Number of Ray worker actors"
+    ),
+    dashboard_port: int = typer.Option(
+        8265,
+        "--dashboard-port",
+        help="Ray dashboard port"
+    )
+) -> None:
+    """
+    🚀 START RAY SERVER
+    
+    Start Ray-based distributed Veo3 processing server with:
+    - REST API for job submission
+    - Ray dashboard for monitoring
+    - Parallel audio processing
+    
+    Dashboard: http://localhost:8265
+    API: http://localhost:4001
+    """
+    import os
+    os.environ["VEO3_WORKERS"] = str(workers)
+    os.environ["VEO3_API_PORT"] = str(port)
+    
+    print_banner()
+    
+    console.print(Panel("[bold cyan]🚀 VEO3 RAY SERVER[/bold cyan]", style="cyan"))
+    console.print()
+    console.print(f"[bold]API Server:[/bold]     http://localhost:{port}")
+    console.print(f"[bold]Ray Dashboard:[/bold] http://localhost:{dashboard_port}")
+    console.print(f"[bold]Workers:[/bold]       {workers}")
+    console.print()
+    console.print("[dim]Endpoints:[/dim]")
+    console.print(f"  POST   /api/veo3/jobs       - Submit job")
+    console.print(f"  GET    /api/veo3/jobs       - List jobs")
+    console.print(f"  GET    /api/veo3/jobs/{{id}} - Get status")
+    console.print(f"  DELETE /api/veo3/jobs/{{id}} - Cancel job")
+    console.print()
+    
+    try:
+        import uvicorn
+        from veo3_ray_api import app as ray_app
+        
+        uvicorn.run(
+            ray_app,
+            host="0.0.0.0",
+            port=port,
+            log_level="info"
+        )
+    except ImportError as e:
+        console.print(f"[red]Missing dependency: {e}[/red]")
+        console.print("[dim]Install with: pip install uvicorn fastapi[/dim]")
+        raise typer.Exit(1)
+
+
+@app.command()
+def ray_submit(
+    audio: Path = typer.Option(
+        ...,
+        "--audio", "-a",
+        help="Path to input audio file",
+        exists=True
+    ),
+    server_url: str = typer.Option(
+        "http://localhost:4001",
+        "--server", "-s",
+        help="Ray API server URL"
+    ),
+    wait: bool = typer.Option(
+        True,
+        "--wait/--no-wait",
+        help="Wait for job completion"
+    )
+) -> None:
+    """
+    📤 SUBMIT JOB TO RAY SERVER
+    
+    Submit an audio file to the Ray server for processing.
+    """
+    import requests
+    import time
+    
+    print_banner()
+    
+    console.print(Panel("[bold cyan]📤 RAY JOB SUBMISSION[/bold cyan]", style="cyan"))
+    console.print(f"[dim]Audio:  {audio}[/dim]")
+    console.print(f"[dim]Server: {server_url}[/dim]")
+    console.print()
+    
+    try:
+        # Submit job
+        response = requests.post(
+            f"{server_url}/api/veo3/jobs",
+            json={"audio_path": str(audio.absolute())}
+        )
+        response.raise_for_status()
+        result = response.json()
+        
+        job_id = result["job_id"]
+        console.print(f"[green]✓ Job submitted: {job_id}[/green]")
+        
+        if wait:
+            console.print("[dim]Waiting for completion...[/dim]")
+            
+            while True:
+                status_response = requests.get(f"{server_url}/api/veo3/jobs/{job_id}")
+                status = status_response.json()
+                
+                if status["status"] == "completed":
+                    console.print(f"[green]✓ Job completed![/green]")
+                    console.print(f"[dim]Files: {len(status.get('result_files', []))}[/dim]")
+                    break
+                elif status["status"] == "failed":
+                    console.print(f"[red]✗ Job failed: {status.get('error')}[/red]")
+                    break
+                else:
+                    time.sleep(2)
+        else:
+            console.print(f"[dim]Track at: {server_url}/api/veo3/jobs/{job_id}[/dim]")
+            
+    except requests.exceptions.ConnectionError:
+        console.print(f"[red]Cannot connect to server at {server_url}[/red]")
+        console.print("[dim]Start server with: python main.py ray-server[/dim]")
+        raise typer.Exit(1)
+    except Exception as e:
+        console.print(f"[red]Error: {e}[/red]")
+        raise typer.Exit(1)
+
+
 if __name__ == "__main__":
     app()
+

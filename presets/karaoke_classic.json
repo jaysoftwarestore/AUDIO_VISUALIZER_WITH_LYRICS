@@ -1,0 +1,25 @@
+{
+    "name": "Karaoke Classic",
+    "description": "Traditional karaoke style with word highlighting",
+    "version": "2.0",
+    "visualizer": {
+        "style": "wave",
+        "palette": "ocean"
+    },
+    "lyrics": {
+        "style": "karaoke",
+        "animation": "none",
+        "font_size": 60,
+        "position": "bottom"
+    },
+    "camera": {
+        "zoom_pulse": false,
+        "shake": false,
+        "drift": false
+    },
+    "effects": {
+        "glow": false,
+        "ring_pulse": false,
+        "particles": false
+    }
+}

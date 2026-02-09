@@ -1,0 +1,27 @@
+{
+    "name": "Cinematic Noir",
+    "description": "Dark cinematic style with subtle effects",
+    "version": "2.0",
+    "visualizer": {
+        "style": "spectrum",
+        "palette": "purple"
+    },
+    "lyrics": {
+        "style": "minimal_glow",
+        "animation": "fade_in",
+        "font_size": 56,
+        "position": "bottom"
+    },
+    "camera": {
+        "zoom_pulse": false,
+        "shake": false,
+        "drift": true,
+        "pan_speed": 0.2
+    },
+    "effects": {
+        "glow": true,
+        "ring_pulse": false,
+        "particles": true,
+        "noir_grain": true
+    }
+}

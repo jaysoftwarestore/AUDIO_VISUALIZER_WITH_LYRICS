@@ -1,0 +1,27 @@
+{
+    "name": "Neon Beats",
+    "description": "Classic neon visualizer with beat-reactive zoom",
+    "version": "2.0",
+    "visualizer": {
+        "style": "circular",
+        "palette": "neon"
+    },
+    "lyrics": {
+        "style": "neon",
+        "animation": "word_by_word",
+        "font_size": 64,
+        "position": "bottom"
+    },
+    "camera": {
+        "zoom_pulse": true,
+        "zoom_intensity": 0.15,
+        "shake": true,
+        "shake_intensity": 10,
+        "drift": true
+    },
+    "effects": {
+        "glow": true,
+        "ring_pulse": true,
+        "particles": false
+    }
+}

@@ -1,0 +1,28 @@
+{
+    "name": "EDM Energy",
+    "description": "High energy style for electronic music",
+    "version": "2.0",
+    "visualizer": {
+        "style": "particles",
+        "palette": "fire"
+    },
+    "lyrics": {
+        "style": "graffiti",
+        "animation": "shake",
+        "font_size": 72,
+        "position": "center"
+    },
+    "camera": {
+        "zoom_pulse": true,
+        "zoom_intensity": 0.25,
+        "shake": true,
+        "shake_intensity": 20,
+        "drift": false
+    },
+    "effects": {
+        "glow": true,
+        "ring_pulse": true,
+        "particles": true,
+        "strobe": false
+    }
+}

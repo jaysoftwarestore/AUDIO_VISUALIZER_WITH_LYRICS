@@ -1,0 +1,27 @@
+{
+    "name": "Spotify Style",
+    "description": "Clean Spotify-inspired circular visualizer",
+    "version": "2.0",
+    "visualizer": {
+        "style": "circular",
+        "palette": "spotify"
+    },
+    "lyrics": {
+        "style": "minimal_glow",
+        "animation": "slide_up",
+        "font_size": 54,
+        "position": "bottom"
+    },
+    "camera": {
+        "zoom_pulse": true,
+        "zoom_intensity": 0.1,
+        "shake": false,
+        "drift": true,
+        "pan_speed": 0.3
+    },
+    "effects": {
+        "glow": true,
+        "ring_pulse": false,
+        "particles": false
+    }
+}

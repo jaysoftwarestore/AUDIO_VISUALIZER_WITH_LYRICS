@@ -27,8 +27,8 @@ class AudioVisualApp(ctk.CTk):
         
         # Window setup
         self.title("🎬 Audio-to-Visual Studio")
-        self.geometry("700x800")
-        self.minsize(600, 700)
+        self.geometry("700x950")
+        self.minsize(600, 850)
         
         # State
         self.audio_path: Optional[Path] = None
@@ -142,6 +142,86 @@ class AudioVisualApp(ctk.CTk):
             btn.pack(side="left", padx=2)
         
         # ═══════════════════════════════════════════════════════════════
+        # Section 2.5: Lyrics (Optional)
+        # ═══════════════════════════════════════════════════════════════
+        lyrics_frame = ctk.CTkFrame(self.main_frame)
+        lyrics_frame.pack(fill="x", pady=10)
+        
+        lyrics_header = ctk.CTkFrame(lyrics_frame, fg_color="transparent")
+        lyrics_header.pack(fill="x", padx=15, pady=(15, 5))
+        
+        lyrics_label = ctk.CTkLabel(
+            lyrics_header,
+            text="📝 Lyrics (Optional)",
+            font=ctk.CTkFont(size=16, weight="bold")
+        )
+        lyrics_label.pack(side="left")
+        
+        self.lyrics_file_btn = ctk.CTkButton(
+            lyrics_header,
+            text="Load LRC/SRT",
+            width=100,
+            height=28,
+            fg_color="gray30",
+            command=self._browse_lyrics
+        )
+        self.lyrics_file_btn.pack(side="right")
+        
+        self.lyrics_entry = ctk.CTkTextbox(
+            lyrics_frame,
+            height=70,
+            font=ctk.CTkFont(size=12)
+        )
+        self.lyrics_entry.pack(fill="x", padx=15, pady=(5, 10))
+        self.lyrics_entry.insert("0.0", "Enter lyrics here (one line per row)\nor load an LRC/SRT file...")
+        
+        # Lyrics options row
+        lyrics_options = ctk.CTkFrame(lyrics_frame, fg_color="transparent")
+        lyrics_options.pack(fill="x", padx=15, pady=(0, 10))
+        
+        # Auto-sync checkbox
+        self.auto_sync_var = ctk.BooleanVar(value=True)
+        self.auto_sync_check = ctk.CTkCheckBox(
+            lyrics_options,
+            text="🔄 Auto-sync",
+            variable=self.auto_sync_var,
+            font=ctk.CTkFont(size=11),
+            width=100
+        )
+        self.auto_sync_check.pack(side="left", padx=(0, 15))
+        
+        # Lyrics Style dropdown
+        style_label = ctk.CTkLabel(lyrics_options, text="Style:", font=ctk.CTkFont(size=11))
+        style_label.pack(side="left", padx=(0, 5))
+        
+        self.lyrics_style_var = ctk.StringVar(value="Neon")
+        self.lyrics_style_menu = ctk.CTkOptionMenu(
+            lyrics_options,
+            values=["Simple", "Glow", "Neon", "Neon Pink", "Graffiti", "3D Shadow", "Karaoke"],
+            variable=self.lyrics_style_var,
+            width=100,
+            height=25
+        )
+        self.lyrics_style_menu.pack(side="left", padx=(0, 15))
+        
+        # Background Theme dropdown
+        theme_label = ctk.CTkLabel(lyrics_options, text="Background:", font=ctk.CTkFont(size=11))
+        theme_label.pack(side="left", padx=(0, 5))
+        
+        self.lyrics_theme_var = ctk.StringVar(value="None")
+        self.lyrics_theme_menu = ctk.CTkOptionMenu(
+            lyrics_options,
+            values=["None", "Gradient", "Particles", "Noir", "Clouds"],
+            variable=self.lyrics_theme_var,
+            width=100,
+            height=25
+        )
+        self.lyrics_theme_menu.pack(side="left")
+        
+        # Store lyrics file path
+        self.lyrics_file_path: Optional[Path] = None
+        
+        # ═══════════════════════════════════════════════════════════════
         # Section 3: Settings
         # ═══════════════════════════════════════════════════════════════
         settings_frame = ctk.CTkFrame(self.main_frame)
@@ -189,21 +269,98 @@ class AudioVisualApp(ctk.CTk):
         )
         self.effects_menu.pack(anchor="w", pady=5)
         
-        # Version
-        ver_frame = ctk.CTkFrame(settings_row, fg_color="transparent")
-        ver_frame.pack(side="left", expand=True, fill="x")
+        # Preset selector
+        preset_frame = ctk.CTkFrame(settings_row, fg_color="transparent")
+        preset_frame.pack(side="left", expand=True, fill="x")
         
-        ver_label = ctk.CTkLabel(ver_frame, text="Generation Mode:")
-        ver_label.pack(anchor="w")
+        preset_label = ctk.CTkLabel(preset_frame, text="🎨 Preset:")
+        preset_label.pack(anchor="w")
         
-        self.version_var = ctk.StringVar(value="v3 (Beat-Sync)")
-        self.version_menu = ctk.CTkOptionMenu(
-            ver_frame,
-            values=["v2 (Fast)", "v3 (Beat-Sync)"],
-            variable=self.version_var,
+        self.preset_var = ctk.StringVar(value="Custom")
+        self.preset_menu = ctk.CTkOptionMenu(
+            preset_frame,
+            values=["Custom", "Neon Beats", "Cinematic Noir", "EDM Energy", "Karaoke Classic", "Spotify Style"],
+            variable=self.preset_var,
+            width=150,
+            command=self._on_preset_change
+        )
+        self.preset_menu.pack(anchor="w", pady=5)
+        
+        # Second settings row for more options
+        settings_row2 = ctk.CTkFrame(settings_frame, fg_color="transparent")
+        settings_row2.pack(fill="x", padx=15, pady=(0, 15))
+        
+        # Generation Mode
+        mode_frame = ctk.CTkFrame(settings_row2, fg_color="transparent")
+        mode_frame.pack(side="left", expand=True, fill="x")
+        
+        mode_label = ctk.CTkLabel(mode_frame, text="Mode:")
+        mode_label.pack(anchor="w")
+        
+        self.mode_var = ctk.StringVar(value="Visualizer (Circular)")
+        self.mode_menu = ctk.CTkOptionMenu(
+            mode_frame,
+            values=[
+                "Visualizer (Circular)",
+                "Visualizer (Bars)", 
+                "Visualizer (Wave)",
+                "Visualizer (Particles)",
+                "Visualizer (Spectrum)",
+                "AI v3 (Beat-Sync)",
+                "AI v2 (Fast)"
+            ],
+            variable=self.mode_var,
+            width=175
+        )
+        self.mode_menu.pack(anchor="w", pady=5)
+        
+        # Color Palette
+        palette_frame = ctk.CTkFrame(settings_row2, fg_color="transparent")
+        palette_frame.pack(side="left", expand=True, fill="x")
+        
+        palette_label = ctk.CTkLabel(palette_frame, text="Color Palette:")
+        palette_label.pack(anchor="w")
+        
+        self.palette_var = ctk.StringVar(value="neon")
+        self.palette_menu = ctk.CTkOptionMenu(
+            palette_frame,
+            values=["neon", "fire", "ocean", "purple", "rainbow", "spotify", "sunset"],
+            variable=self.palette_var,
             width=150
         )
-        self.version_menu.pack(anchor="w", pady=5)
+        self.palette_menu.pack(anchor="w", pady=5)
+        
+        # Format
+        format_frame = ctk.CTkFrame(settings_row2, fg_color="transparent")
+        format_frame.pack(side="left", expand=True, fill="x")
+        
+        format_label = ctk.CTkLabel(format_frame, text="Format:")
+        format_label.pack(anchor="w")
+        
+        self.format_var = ctk.StringVar(value="Vertical (Reels)")
+        self.format_menu = ctk.CTkOptionMenu(
+            format_frame,
+            values=["Vertical (Reels)", "Horizontal"],
+            variable=self.format_var,
+            width=150
+        )
+        self.format_menu.pack(anchor="w", pady=5)
+        
+        # Text Animation
+        anim_frame = ctk.CTkFrame(settings_row2, fg_color="transparent")
+        anim_frame.pack(side="left", expand=True, fill="x")
+        
+        anim_label = ctk.CTkLabel(anim_frame, text="Text Animation:")
+        anim_label.pack(anchor="w")
+        
+        self.text_anim_var = ctk.StringVar(value="word_by_word")
+        self.text_anim_menu = ctk.CTkOptionMenu(
+            anim_frame,
+            values=["word_by_word", "letter_by_letter", "pop_in", "slide_up", "fade_in", "wave", "shake"],
+            variable=self.text_anim_var,
+            width=140
+        )
+        self.text_anim_menu.pack(anchor="w", pady=5)
         
         # ═══════════════════════════════════════════════════════════════
         # Section 4: Generate Button
@@ -265,13 +422,24 @@ class AudioVisualApp(ctk.CTk):
         self.play_video_btn = ctk.CTkButton(
             output_row,
             text="▶️ Play Video",
-            width=180,
+            width=140,
             height=40,
             fg_color="gray30",
             state="disabled",
             command=self._play_video
         )
-        self.play_video_btn.pack(side="left")
+        self.play_video_btn.pack(side="left", padx=(0, 10))
+        
+        self.export_lyrics_btn = ctk.CTkButton(
+            output_row,
+            text="📝 Export Lyrics",
+            width=140,
+            height=40,
+            fg_color="gray30",
+            state="disabled",
+            command=self._export_lyrics
+        )
+        self.export_lyrics_btn.pack(side="left")
         
     def _browse_audio(self):
         """Open file dialog to select audio."""
@@ -291,6 +459,45 @@ class AudioVisualApp(ctk.CTk):
         """Set prompt from preset."""
         self.prompt_entry.delete("0.0", "end")
         self.prompt_entry.insert("0.0", prompt)
+    
+    def _on_preset_change(self, preset_name: str):
+        """Apply preset settings when changed."""
+        preset_map = {
+            "Neon Beats": {"style": "neon", "palette": "neon", "mode": "Visualizer (Circular)", "anim": "word_by_word"},
+            "Cinematic Noir": {"style": "minimal_glow", "palette": "purple", "mode": "Visualizer (Spectrum)", "anim": "fade_in"},
+            "EDM Energy": {"style": "graffiti", "palette": "fire", "mode": "Visualizer (Particles)", "anim": "shake"},
+            "Karaoke Classic": {"style": "karaoke", "palette": "ocean", "mode": "Visualizer (Wave)", "anim": "word_by_word"},
+            "Spotify Style": {"style": "minimal_glow", "palette": "spotify", "mode": "Visualizer (Circular)", "anim": "slide_up"},
+        }
+        
+        if preset_name in preset_map:
+            settings = preset_map[preset_name]
+            self.lyrics_style_var.set(settings["style"].replace("_", " ").title().replace("Minimal Glow", "Glow"))
+            self.palette_var.set(settings["palette"])
+            self.mode_var.set(settings["mode"])
+            self.text_anim_var.set(settings["anim"])
+        
+    def _browse_lyrics(self):
+        """Open file dialog to select lyrics file."""
+        filetypes = [
+            ("Lyrics files", "*.lrc *.srt *.txt"),
+            ("LRC files", "*.lrc"),
+            ("SRT files", "*.srt"),
+            ("Text files", "*.txt"),
+            ("All files", "*.*")
+        ]
+        filepath = filedialog.askopenfilename(filetypes=filetypes)
+        if filepath:
+            self.lyrics_file_path = Path(filepath)
+            # Load and display the lyrics
+            try:
+                with open(filepath, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                self.lyrics_entry.delete("0.0", "end")
+                self.lyrics_entry.insert("0.0", content[:500])  # Show first 500 chars
+                self.lyrics_file_btn.configure(text=f"✓ {self.lyrics_file_path.name[:15]}")
+            except Exception as e:
+                messagebox.showerror("Error", f"Failed to load lyrics: {e}")
         
     def _start_generation(self):
         """Start video generation in background thread."""
@@ -313,7 +520,9 @@ class AudioVisualApp(ctk.CTk):
         prompt = self.prompt_entry.get("0.0", "end").strip()
         duration = self.duration_var.get()
         effects = self.effects_var.get()
-        version = self.version_var.get()
+        mode = self.mode_var.get()
+        palette = self.palette_var.get()
+        video_format = self.format_var.get()
         
         # Start generation thread
         self.is_generating = True
@@ -323,12 +532,12 @@ class AudioVisualApp(ctk.CTk):
         
         thread = threading.Thread(
             target=self._run_generation,
-            args=(prompt, duration, effects, version),
+            args=(prompt, duration, effects, mode, palette, video_format),
             daemon=True
         )
         thread.start()
         
-    def _run_generation(self, prompt: str, duration: str, effects: str, version: str):
+    def _run_generation(self, prompt: str, duration: str, effects: str, mode: str, palette: str, video_format: str):
         """Run generation in background."""
         try:
             # Get absolute paths
@@ -336,32 +545,77 @@ class AudioVisualApp(ctk.CTk):
             
             # Build output path
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            output_name = f"video_{self.audio_path.stem}_{timestamp}.mp4"
             output_dir = app_dir / "outputs"
             output_dir.mkdir(exist_ok=True)
-            self.output_path = output_dir / output_name
             
-            # Determine command
-            if "v3" in version:
-                cmd_name = "generate-v3"
-            else:
-                cmd_name = "generate"
-            
-            # Build command with absolute paths
+            # Determine command based on mode
             main_py = app_dir / "main.py"
-            cmd = [
-                sys.executable, str(main_py), cmd_name,
-                "--audio", str(self.audio_path.resolve()),
-                "--prompt", prompt,
-                "--output", str(self.output_path),
-                "--effects", effects
-            ]
             
+            if "Visualizer" in mode:
+                # Extract style from mode: "Visualizer (Circular)" -> "circular"
+                style = mode.split("(")[1].rstrip(")").lower()
+                output_name = f"viz_{self.audio_path.stem}_{style}_{timestamp}.mp4"
+                self.output_path = output_dir / output_name
+                
+                # Build visualize command
+                cmd = [
+                    sys.executable, str(main_py), "visualize",
+                    "--audio", str(self.audio_path.resolve()),
+                    "--style", style,
+                    "--palette", palette,
+                    "--output", str(self.output_path),
+                ]
+                
+                # Add lyrics if provided
+                if hasattr(self, 'lyrics_file_path') and self.lyrics_file_path and self.lyrics_file_path.exists():
+                    cmd.extend(["--lyrics-file", str(self.lyrics_file_path)])
+                else:
+                    # Check if user entered lyrics manually
+                    lyrics_text = self.lyrics_entry.get("0.0", "end").strip()
+                    if lyrics_text and not lyrics_text.startswith("Enter lyrics"):
+                        cmd.extend(["--lyrics", lyrics_text])
+                        # Add auto-sync flag if enabled
+                        if hasattr(self, 'auto_sync_var') and self.auto_sync_var.get():
+                            cmd.append("--auto-sync")
+                
+                # Add lyrics style option
+                if hasattr(self, 'lyrics_style_var'):
+                    style_map = {
+                        "Simple": "simple", "Glow": "minimal_glow", "Neon": "neon",
+                        "Neon Pink": "neon_pink", "Graffiti": "graffiti", 
+                        "3D Shadow": "shadow_3d", "Karaoke": "karaoke"
+                    }
+                    style = style_map.get(self.lyrics_style_var.get(), "neon")
+                    cmd.extend(["--lyrics-style", style])
+                
+                # Add format flag (only pass --vertical when enabled)
+                if "Vertical" in video_format:
+                    cmd.append("--vertical")
+                    
+            else:
+                # AI generation modes
+                output_name = f"video_{self.audio_path.stem}_{timestamp}.mp4"
+                self.output_path = output_dir / output_name
+                
+                if "v3" in mode:
+                    cmd_name = "generate-v3"
+                else:
+                    cmd_name = "generate"
+                
+                cmd = [
+                    sys.executable, str(main_py), cmd_name,
+                    "--audio", str(self.audio_path.resolve()),
+                    "--prompt", prompt,
+                    "--output", str(self.output_path),
+                    "--effects", effects
+                ]
+            
+            # Add duration if specified
             if duration != "Full Audio":
                 cmd.extend(["--duration", duration])
             
             print(f"Running command: {' '.join(cmd)}")
-            self._update_status("Initializing pipeline...")
+            self._update_status("Initializing...")
             self._update_progress(0.05)
             
             # Force UTF-8 encoding for subprocess
@@ -381,18 +635,19 @@ class AudioVisualApp(ctk.CTk):
                 env=env
             )
             
-            # Monitor output
+            # Monitor output - phases for different modes
             phases = {
-                "Beat-Sync Analysis": 0.1,
-                "Generating keyframes": 0.15,
-                "Loading model": 0.2,
-                "Model loaded": 0.25,
-                "Dynamic generation": 0.3,
-                "generation": 0.5,
-                "Beat-Sync Effects": 0.7,
-                "Applying effects": 0.8,
-                "Compositing": 0.9,
-                "VIDEO COMPLETE": 1.0
+                "Loading audio": 0.1,
+                "Analyzing": 0.15,
+                "Rendering": 0.3,
+                "circular": 0.5,
+                "bars": 0.5,
+                "wave": 0.5,
+                "Generated": 0.7,
+                "Compositing": 0.85,
+                "COMPLETE": 1.0,
+                "VIDEO COMPLETE": 1.0,
+                "VISUALIZER COMPLETE": 1.0
             }
             
             error_output = []
@@ -450,7 +705,8 @@ class AudioVisualApp(ctk.CTk):
             self.status_label.configure(text=f"Output: {self.output_path}")
             self.open_folder_btn.configure(state="normal")
             self.play_video_btn.configure(state="normal")
-            messagebox.showinfo("Success", f"Video generated!\n\n{self.output_path}")
+            self.export_lyrics_btn.configure(state="normal")
+            messagebox.showinfo("Success", f"Video generated!\n\n{self.output_path}\n\nLyrics exported as LRC, SRT, and JSON files.")
             
         self.after(0, update)
         
@@ -474,6 +730,44 @@ class AudioVisualApp(ctk.CTk):
         """Play the generated video."""
         if self.output_path and self.output_path.exists():
             os.startfile(str(self.output_path))
+    
+    def _export_lyrics(self):
+        """Export lyrics to LRC/SRT/JSON format."""
+        if not self.output_path:
+            messagebox.showwarning("No Output", "Generate a video first!")
+            return
+        
+        # Find existing lyrics files
+        output_stem = self.output_path.stem
+        output_dir = self.output_path.parent
+        
+        lrc_path = output_dir / f"{output_stem}.lrc"
+        srt_path = output_dir / f"{output_stem}.srt"
+        json_path = output_dir / f"{output_stem}_lyrics.json"
+        
+        # Check if files exist
+        existing_files = []
+        if lrc_path.exists():
+            existing_files.append(f"LRC: {lrc_path.name}")
+        if srt_path.exists():
+            existing_files.append(f"SRT: {srt_path.name}")
+        if json_path.exists():
+            existing_files.append(f"JSON: {json_path.name}")
+        
+        if existing_files:
+            # Open folder and show what's available
+            files_list = "\n".join(existing_files)
+            result = messagebox.askyesno(
+                "Lyrics Files Found",
+                f"Lyrics files found:\n\n{files_list}\n\nOpen the output folder to edit them?"
+            )
+            if result:
+                os.startfile(str(output_dir))
+        else:
+            messagebox.showinfo(
+                "No Lyrics Found",
+                "No lyrics files found. Run generation again to create lyrics."
+            )
 
 
 def main():
