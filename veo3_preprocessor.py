@@ -576,11 +576,11 @@ class Veo3Preprocessor:
         metadata = ChunkMetadata(
             chunk_index=index,
             audio_file=mp3_path.name,
-            start_time=start_time,
-            end_time=end_time,
-            duration=end_time - start_time,
+            start_time=round(start_time, 3),
+            end_time=round(end_time, 3),
+            duration=round(end_time - start_time, 3),
             section_type=section_type,
-            bpm=self.bpm,
+            bpm=round(self.bpm, 1),
             fps=self.fps,
             num_frames=len(keyframes),
             energy_level=segment_summary['energy_level'],
@@ -594,13 +594,15 @@ class Veo3Preprocessor:
             "visual_prompt": visual_prompt,
             "camera_keyframes": camera_keyframes,
             "audio_conditioning": {
-                "bpm": self.bpm,
+                "bpm": round(self.bpm, 1),
                 "energy_curve": segment_summary.get('energy_curve', []),
                 "beat_frames": [int((b - start_time) * self.fps) for b in self.beat_times 
                                if start_time <= b < end_time],
                 "mel_spectrogram_path": mel_path.name if mel_spectrogram_path else None
             },
-            "segment_summary": segment_summary,
+            "segment_summary": {
+                k: v for k, v in segment_summary.items() if k != 'energy_curve'
+            },
             "keyframes": keyframes
         }
         
@@ -664,8 +666,8 @@ class Veo3Preprocessor:
                 # Add line data
                 lines.append({
                     "text": seg_text,
-                    "start": max(seg_start - start_time, 0),
-                    "end": min(seg_end - start_time, end_time - start_time)
+                    "start": round(max(seg_start - start_time, 0), 3),
+                    "end": round(min(seg_end - start_time, end_time - start_time), 3)
                 })
             
             # Extract word-level timestamps
@@ -678,8 +680,8 @@ class Veo3Preprocessor:
                     if w_start >= start_time and w_end <= end_time:
                         words.append({
                             "word": word_data.get("word", "").strip(),
-                            "start": w_start - start_time,
-                            "end": w_end - start_time
+                            "start": round(w_start - start_time, 3),
+                            "end": round(w_end - start_time, 3)
                         })
         
         return {
@@ -865,9 +867,9 @@ class Veo3Preprocessor:
             
             keyframes.append({
                 "frame": frame_idx,
-                "time": beat_time,
+                "time": round(beat_time, 3),
                 "action": action,
-                "intensity": intensity,
+                "intensity": round(intensity, 2),
                 "trigger": trigger
             })
         
@@ -940,25 +942,49 @@ class Veo3Preprocessor:
         frames: List[AudioFrame],
         offset: float
     ) -> List[Dict]:
-        """Convert AudioFrame objects to JSON-serializable keyframes."""
+        """Convert AudioFrame objects to JSON-serializable keyframes.
+        
+        Only includes the first beat in each beat cluster + sampled non-beat frames.
+        Targeting ~15-25 keyframes per chunk for compact output.
+        """
         keyframes = []
+        total = len(frames)
+        # Sample every Nth frame to get ~15 non-beat keyframes
+        sample_interval = max(1, total // 15)
+        
+        prev_was_beat = False
         
         for i, frame in enumerate(frames):
-            kf = {
-                'frame_index': i,
-                'timestamp': frame.time - offset,
-                'onset_strength': float(frame.onset_strength),
-                'bass_intensity': float(frame.bands.bass),
-                'mid_intensity': float(frame.bands.mid),
-                'high_intensity': float(frame.bands.high),
-                'energy': float(frame.energy),
-                'rms': float(frame.rms),
-                'is_beat': frame.beat.is_beat,
-                'beat_strength': float(frame.beat.beat_strength),
-                'spectral_centroid': float(frame.spectral_centroid),
-                'spectral_flux': float(frame.spectral_flux)
-            }
-            keyframes.append(kf)
+            is_beat = frame.beat.is_beat
+            
+            # For beat frames: only include the FIRST frame of a beat cluster
+            if is_beat:
+                if prev_was_beat:
+                    # Skip consecutive beat frames
+                    continue
+                prev_was_beat = True
+                kf = {
+                    'frame_index': i,
+                    'timestamp': round(frame.time - offset, 3),
+                    'energy': round(float(frame.energy), 3),
+                    'is_beat': True,
+                    'beat_strength': round(float(frame.beat.beat_strength), 3),
+                    'bass': round(float(frame.bands.bass), 3),
+                    'mid': round(float(frame.bands.mid), 3),
+                    'high': round(float(frame.bands.high), 3),
+                }
+                keyframes.append(kf)
+            else:
+                prev_was_beat = False
+                # Only include sampled non-beat frames
+                if i % sample_interval == 0:
+                    kf = {
+                        'frame_index': i,
+                        'timestamp': round(frame.time - offset, 3),
+                        'energy': round(float(frame.energy), 3),
+                        'is_beat': False,
+                    }
+                    keyframes.append(kf)
         
         return keyframes
     
@@ -1006,13 +1032,13 @@ class Veo3Preprocessor:
         return {
             'energy_level': energy_level,
             'dominant_frequency': dominant,
-            'avg_energy': float(avg_energy),
-            'max_energy': float(max_energy),
+            'avg_energy': round(float(avg_energy), 3),
+            'max_energy': round(float(max_energy), 3),
             'beat_count': beat_count,
-            'avg_bass': float(avg_bass),
-            'avg_mid': float(avg_mid),
-            'avg_high': float(avg_high),
-            'energy_curve': energy_curve
+            'avg_bass': round(float(avg_bass), 3),
+            'avg_mid': round(float(avg_mid), 3),
+            'avg_high': round(float(avg_high), 3),
+            'energy_curve': [round(float(energies[i]), 3) for i in range(0, len(energies), 10)]
         }
 
 

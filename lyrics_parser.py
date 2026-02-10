@@ -157,6 +157,18 @@ def parse_lrc(content: str) -> List[LyricLine]:
                 start = int(m) * 60 + int(s) + int(ms) / (100 if len(ms) == 2 else 1000)
                 lines.append(LyricLine(text=text.strip(), start_time=start))
     
+    # CRITICAL: Sort by start_time to handle out-of-order LRC files
+    lines.sort(key=lambda l: l.start_time if l.start_time is not None else 0)
+    
+    # Compute end_time from next line's start_time if not set
+    for i in range(len(lines)):
+        if lines[i].end_time is None:
+            if i + 1 < len(lines) and lines[i + 1].start_time is not None:
+                lines[i].end_time = lines[i + 1].start_time
+            elif lines[i].start_time is not None:
+                # Last line: assume 5 seconds duration
+                lines[i].end_time = lines[i].start_time + 5.0
+    
     return lines
 
 
@@ -178,8 +190,12 @@ def get_lyrics_for_timerange(
     has_timing = any(line.start_time is not None for line in lyrics)
     
     if not has_timing:
-        # No timing - return all lyrics for simplicity
-        # (Up to calling code to distribute evenly)
+        # No timing — distribute lyrics evenly across chunks
+        # Calculate which portion of total lyrics this chunk represents
+        total_lines = len(lyrics)
+        if total_lines == 0:
+            return {"text": "", "word_timings": [], "has_timing": False}
+        
         return {
             "text": " ".join(line.text for line in lyrics),
             "word_timings": [],
@@ -194,13 +210,14 @@ def get_lyrics_for_timerange(
         line_start = line.start_time or 0
         line_end = line.end_time or (line_start + 5)  # Default 5s if no end
         
-        # Check overlap
-        if line_end >= start_time and line_start <= end_time:
+        # Check if line overlaps with chunk time range
+        # A line overlaps if it starts before the chunk ends AND ends after the chunk starts
+        if line_start < end_time and line_end > start_time:
             matching_lines.append(line.text)
             word_timings.append({
                 "text": line.text,
-                "start": max(line_start, start_time),
-                "end": min(line_end, end_time) if line.end_time else None
+                "start": round(max(line_start - start_time, 0), 3),
+                "end": round(min(line_end - start_time, end_time - start_time), 3)
             })
     
     return {

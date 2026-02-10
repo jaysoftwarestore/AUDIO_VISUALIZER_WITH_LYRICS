@@ -1049,7 +1049,7 @@ class TabbedApp(ctk.CTk):
     
     def _build_veo3_tab(self):
         """Build Veo3 Dataset Generation tab."""
-        content = ctk.CTkFrame(self.tab_veo3, fg_color="transparent")
+        content = ctk.CTkScrollableFrame(self.tab_veo3, fg_color="transparent")
         content.pack(fill="both", expand=True, padx=20, pady=20)
         
         # Title
@@ -1261,99 +1261,204 @@ class TabbedApp(ctk.CTk):
         )
         self.generate_veo3_btn.pack(pady=15)
         
-        # Output section
-        output_card = ctk.CTkFrame(content, fg_color=COLORS["accent2"], corner_radius=12)
-        output_card.pack(fill="x", pady=10)
+        # =================================================================
+        # OUTPUT BROWSER - appears after generation
+        # =================================================================
         
-        output_inner = ctk.CTkFrame(output_card, fg_color="transparent")
-        output_inner.pack(fill="x", padx=15, pady=15)
+        # Section Header
+        ctk.CTkLabel(
+            content,
+            text="📁 Output Browser",
+            font=ctk.CTkFont(size=18, weight="bold")
+        ).pack(anchor="w", pady=(20, 5))
         
-        ctk.CTkLabel(output_inner, text="Generated Files:", font=ctk.CTkFont(size=13, weight="bold")).pack(anchor="w")
-        
-        self.veo3_output_text = ctk.CTkTextbox(
-            output_inner,
-            height=80,
+        ctk.CTkLabel(
+            content,
+            text="Browse, play, and inspect generated chunks",
             font=ctk.CTkFont(size=11),
-            fg_color="#0d1b2a"
+            text_color=COLORS["text_dim"]
+        ).pack(anchor="w", pady=(0, 10))
+        
+        # Chunk list + preview side by side
+        browser_frame = ctk.CTkFrame(content, fg_color=COLORS["accent2"], corner_radius=12)
+        browser_frame.pack(fill="x", pady=5)
+        
+        browser_inner = ctk.CTkFrame(browser_frame, fg_color="transparent")
+        browser_inner.pack(fill="x", padx=15, pady=15)
+        
+        # === LEFT SIDE: Chunk List ===
+        left_panel = ctk.CTkFrame(browser_inner, fg_color="transparent", width=280)
+        left_panel.pack(side="left", fill="y", padx=(0, 15))
+        left_panel.pack_propagate(False)
+        
+        ctk.CTkLabel(
+            left_panel, 
+            text="🎵 Chunks", 
+            font=ctk.CTkFont(size=14, weight="bold")
+        ).pack(anchor="w")
+        
+        # Chunk listbox (using textbox as clickable list)
+        self.veo3_chunk_listbox = ctk.CTkTextbox(
+            left_panel,
+            height=220,
+            font=ctk.CTkFont(family="Consolas", size=11),
+            fg_color="#0d1b2a",
+            activate_scrollbars=True
         )
-        self.veo3_output_text.pack(fill="x", pady=5)
-        self.veo3_output_text.insert("0.0", "Generated files will appear here...")
+        self.veo3_chunk_listbox.pack(fill="x", pady=5)
+        self.veo3_chunk_listbox.insert("0.0", "Generate a dataset to see chunks here...")
+        self.veo3_chunk_listbox.configure(state="disabled")
         
-        # Chunk selector row
-        chunk_row = ctk.CTkFrame(output_inner, fg_color="transparent")
-        chunk_row.pack(fill="x", pady=5)
+        # Chunk navigation
+        nav_row = ctk.CTkFrame(left_panel, fg_color="transparent")
+        nav_row.pack(fill="x", pady=5)
         
-        ctk.CTkLabel(chunk_row, text="Select Chunk:", font=ctk.CTkFont(size=12)).pack(side="left")
+        self.veo3_prev_btn = ctk.CTkButton(
+            nav_row, text="⏮ Prev", width=80, height=30,
+            fg_color="gray40", state="disabled",
+            command=lambda: self._navigate_chunk(-1)
+        )
+        self.veo3_prev_btn.pack(side="left")
         
+        self.veo3_chunk_label = ctk.CTkLabel(
+            nav_row, text="0 / 0",
+            font=ctk.CTkFont(size=12, weight="bold")
+        )
+        self.veo3_chunk_label.pack(side="left", expand=True)
+        
+        self.veo3_next_btn = ctk.CTkButton(
+            nav_row, text="Next ⏭", width=80, height=30,
+            fg_color="gray40", state="disabled",
+            command=lambda: self._navigate_chunk(1)
+        )
+        self.veo3_next_btn.pack(side="right")
+        
+        # Chunk dropdown (for direct selection)
         self.veo3_chunk_var = ctk.StringVar(value="-- Generate first --")
         self.veo3_chunk_dropdown = ctk.CTkOptionMenu(
-            chunk_row,
+            left_panel,
             variable=self.veo3_chunk_var,
             values=["-- Generate first --"],
-            width=200,
+            width=260,
             command=self._on_chunk_selected
         )
-        self.veo3_chunk_dropdown.pack(side="left", padx=10)
+        self.veo3_chunk_dropdown.pack(fill="x", pady=5)
+        
+        # === RIGHT SIDE: Player + Preview ===
+        right_panel = ctk.CTkFrame(browser_inner, fg_color="transparent")
+        right_panel.pack(side="left", fill="both", expand=True)
+        
+        # Audio Player Card
+        player_card = ctk.CTkFrame(right_panel, fg_color=COLORS["card"], corner_radius=10)
+        player_card.pack(fill="x", pady=(0, 10))
+        
+        player_inner = ctk.CTkFrame(player_card, fg_color="transparent")
+        player_inner.pack(fill="x", padx=12, pady=12)
+        
+        player_top = ctk.CTkFrame(player_inner, fg_color="transparent")
+        player_top.pack(fill="x")
+        
+        ctk.CTkLabel(
+            player_top, text="🔊 Audio Player",
+            font=ctk.CTkFont(size=13, weight="bold")
+        ).pack(side="left")
+        
+        self.veo3_chunk_info = ctk.CTkLabel(
+            player_top, text="",
+            font=ctk.CTkFont(size=11),
+            text_color=COLORS["text_dim"]
+        )
+        self.veo3_chunk_info.pack(side="right")
+        
+        # Player buttons
+        player_btns = ctk.CTkFrame(player_inner, fg_color="transparent")
+        player_btns.pack(fill="x", pady=8)
         
         self.veo3_play_btn = ctk.CTkButton(
-            chunk_row,
-            text="▶️ Play Audio",
-            width=100,
-            height=32,
+            player_btns,
+            text="▶️ Play",
+            width=90,
+            height=38,
             fg_color="#3b82f6",
+            hover_color="#2563eb",
+            font=ctk.CTkFont(size=13, weight="bold"),
             state="disabled",
             command=self._play_veo3_chunk
         )
-        self.veo3_play_btn.pack(side="left", padx=5)
+        self.veo3_play_btn.pack(side="left", padx=(0, 8))
         
         self.veo3_stop_btn = ctk.CTkButton(
-            chunk_row,
+            player_btns,
             text="⏹️ Stop",
             width=70,
-            height=32,
+            height=38,
             fg_color="gray40",
             state="disabled",
             command=self._stop_veo3_audio
         )
-        self.veo3_stop_btn.pack(side="left")
+        self.veo3_stop_btn.pack(side="left", padx=(0, 8))
         
-        # JSON Preview
-        ctk.CTkLabel(output_inner, text="JSON Preview:", font=ctk.CTkFont(size=12, weight="bold")).pack(anchor="w", pady=(10, 5))
-        
-        self.veo3_json_preview = ctk.CTkTextbox(
-            output_inner,
-            height=150,
-            font=ctk.CTkFont(family="Consolas", size=10),
-            fg_color="#0d1b2a"
-        )
-        self.veo3_json_preview.pack(fill="x")
-        self.veo3_json_preview.insert("0.0", "Select a chunk to preview JSON...")
-        
-        # Output buttons
-        output_btn_row = ctk.CTkFrame(content, fg_color="transparent")
-        output_btn_row.pack(fill="x", pady=10)
-        
-        self.veo3_open_folder_btn = ctk.CTkButton(
-            output_btn_row,
+        self.veo3_open_file_btn = ctk.CTkButton(
+            player_btns,
             text="📂 Open Folder",
-            width=120,
-            height=40,
+            width=110,
+            height=38,
             fg_color="gray40",
             state="disabled",
             command=self._open_veo3_folder
         )
-        self.veo3_open_folder_btn.pack(side="left", padx=(0, 10))
+        self.veo3_open_folder_btn = self.veo3_open_file_btn
+        self.veo3_open_file_btn.pack(side="left", padx=(0, 8))
         
         self.veo3_view_json_btn = ctk.CTkButton(
-            output_btn_row,
+            player_btns,
             text="📄 Open JSON",
             width=100,
-            height=40,
+            height=38,
             fg_color="gray40",
             state="disabled",
             command=self._view_veo3_json
         )
         self.veo3_view_json_btn.pack(side="left")
+        
+        # JSON Preview
+        preview_card = ctk.CTkFrame(right_panel, fg_color=COLORS["card"], corner_radius=10)
+        preview_card.pack(fill="x")
+        
+        preview_inner = ctk.CTkFrame(preview_card, fg_color="transparent")
+        preview_inner.pack(fill="x", padx=12, pady=12)
+        
+        ctk.CTkLabel(
+            preview_inner, text="📋 Chunk Details",
+            font=ctk.CTkFont(size=13, weight="bold")
+        ).pack(anchor="w")
+        
+        self.veo3_json_preview = ctk.CTkTextbox(
+            preview_inner,
+            height=150,
+            font=ctk.CTkFont(family="Consolas", size=10),
+            fg_color="#0d1b2a"
+        )
+        self.veo3_json_preview.pack(fill="x", pady=5)
+        self.veo3_json_preview.insert("0.0", "Select a chunk to preview details...")
+        
+        # Generation log (keep small)
+        log_frame = ctk.CTkFrame(content, fg_color="transparent")
+        log_frame.pack(fill="x", pady=5)
+        
+        ctk.CTkLabel(
+            log_frame, text="Generated Files:", 
+            font=ctk.CTkFont(size=12, weight="bold")
+        ).pack(anchor="w")
+        
+        self.veo3_output_text = ctk.CTkTextbox(
+            log_frame,
+            height=60,
+            font=ctk.CTkFont(size=10),
+            fg_color="#0d1b2a"
+        )
+        self.veo3_output_text.pack(fill="x", pady=3)
+        self.veo3_output_text.insert("0.0", "Generated files will appear here...")
     
     def _build_lyrics_sync_tab(self):
         """Build Lyrics Sync tab for generating synced LRC/SRT."""
@@ -1587,14 +1692,40 @@ class TabbedApp(ctk.CTk):
         self.veo3_output_text.delete("0.0", "end")
         self.veo3_output_text.insert("0.0", f"Generated {count} chunks:\n\n{output_list}")
         
-        # Populate chunk dropdown
+        # Populate chunk dropdown and listbox
         if hasattr(self, 'veo3_output_dir') and self.veo3_output_dir:
             json_files = sorted(self.veo3_output_dir.glob("*.json"))
             if json_files:
                 chunk_names = [f.stem for f in json_files]
+                self._veo3_chunk_names = chunk_names
+                self._veo3_current_idx = 0
+                
+                # Populate dropdown
                 self.veo3_chunk_dropdown.configure(values=chunk_names)
                 self.veo3_chunk_var.set(chunk_names[0])
+                
+                # Populate chunk listbox
+                self.veo3_chunk_listbox.configure(state="normal")
+                self.veo3_chunk_listbox.delete("0.0", "end")
+                for i, name in enumerate(chunk_names):
+                    # Load duration from JSON 
+                    try:
+                        import json as _json
+                        jf = self.veo3_output_dir / f"{name}.json"
+                        with open(jf, 'r', encoding='utf-8') as f:
+                            d = _json.load(f)
+                        dur = d.get('metadata', {}).get('duration', 0)
+                        sec = d.get('metadata', {}).get('section_type', '?')
+                        self.veo3_chunk_listbox.insert("end", f"  {i+1:2d}. {sec:<10s} {dur:.1f}s\n")
+                    except:
+                        self.veo3_chunk_listbox.insert("end", f"  {i+1:2d}. {name}\n")
+                
+                # Enable buttons
                 self.veo3_play_btn.configure(state="normal")
+                self.veo3_prev_btn.configure(state="normal")
+                self.veo3_next_btn.configure(state="normal")
+                self.veo3_chunk_label.configure(text=f"1 / {len(chunk_names)}")
+                
                 self._on_chunk_selected(chunk_names[0])
     
     def _veo3_generation_complete(self, count: int):
@@ -1639,6 +1770,12 @@ class TabbedApp(ctk.CTk):
         if not hasattr(self, 'veo3_output_dir') or not self.veo3_output_dir:
             return
         
+        # Update current index
+        if hasattr(self, '_veo3_chunk_names') and chunk_name in self._veo3_chunk_names:
+            self._veo3_current_idx = self._veo3_chunk_names.index(chunk_name)
+            total = len(self._veo3_chunk_names)
+            self.veo3_chunk_label.configure(text=f"{self._veo3_current_idx + 1} / {total}")
+        
         json_file = self.veo3_output_dir / f"{chunk_name}.json"
         if json_file.exists():
             try:
@@ -1646,23 +1783,53 @@ class TabbedApp(ctk.CTk):
                 with open(json_file, 'r', encoding='utf-8') as f:
                     data = json.load(f)
                 
-                # Show key fields in preview
-                preview = {
-                    "chunk_index": data.get("metadata", {}).get("chunk_index"),
-                    "duration": f"{data.get('metadata', {}).get('duration', 0):.1f}s",
-                    "section_type": data.get("metadata", {}).get("section_type"),
-                    "visual_prompt": data.get("visual_prompt", {}).get("auto_prompt", "")[:100] + "...",
-                    "generated_by": data.get("visual_prompt", {}).get("generated_by", "unknown"),
-                    "lyrics": data.get("lyrics", {}).get("text", "")[:50] + "..."
-                }
+                meta = data.get("metadata", {})
+                vis = data.get("visual_prompt", {})
+                lyr = data.get("lyrics", {})
+                
+                # Update chunk info line
+                dur = meta.get('duration', 0)
+                start = meta.get('start_time', 0)
+                end = meta.get('end_time', 0)
+                sec = meta.get('section_type', 'unknown')
+                self.veo3_chunk_info.configure(
+                    text=f"{sec.upper()} | {start:.1f}s → {end:.1f}s ({dur:.1f}s)"
+                )
+                
+                # Build preview text
+                preview_lines = []
+                preview_lines.append(f"━━ Chunk #{meta.get('chunk_index', '?')} ━━")
+                preview_lines.append(f"Section:    {sec}")
+                preview_lines.append(f"Time:       {start:.1f}s → {end:.1f}s ({dur:.1f}s)")
+                preview_lines.append(f"")
+                preview_lines.append(f"━━ Visual Prompt ━━")
+                prompt_text = vis.get('auto_prompt', 'N/A')
+                preview_lines.append(f"{prompt_text}")
+                preview_lines.append(f"Generated by: {vis.get('generated_by', 'unknown')}")
+                preview_lines.append(f"")
+                preview_lines.append(f"━━ Lyrics ━━")
+                preview_lines.append(f"{lyr.get('text', '(no lyrics)')}")
                 
                 self.veo3_json_preview.delete("0.0", "end")
-                self.veo3_json_preview.insert("0.0", json.dumps(preview, indent=2))
+                self.veo3_json_preview.insert("0.0", "\n".join(preview_lines))
                 
                 self.veo3_play_btn.configure(state="normal")
+                self.veo3_view_json_btn.configure(state="normal")
             except Exception as e:
                 self.veo3_json_preview.delete("0.0", "end")
                 self.veo3_json_preview.insert("0.0", f"Error loading: {e}")
+    
+    def _navigate_chunk(self, direction: int):
+        """Navigate prev/next chunk."""
+        if not hasattr(self, '_veo3_chunk_names') or not self._veo3_chunk_names:
+            return
+        
+        new_idx = self._veo3_current_idx + direction
+        if 0 <= new_idx < len(self._veo3_chunk_names):
+            self._veo3_current_idx = new_idx
+            chunk_name = self._veo3_chunk_names[new_idx]
+            self.veo3_chunk_var.set(chunk_name)
+            self._on_chunk_selected(chunk_name)
     
     def _play_veo3_chunk(self):
         """Play audio for selected chunk."""
@@ -1670,24 +1837,27 @@ class TabbedApp(ctk.CTk):
             return
         
         selected = self.veo3_chunk_var.get()
+        # Try wav first, then mp3
         wav_file = self.veo3_output_dir / f"{selected}.wav"
+        mp3_file = self.veo3_output_dir / f"{selected}.mp3"
+        audio_file = wav_file if wav_file.exists() else mp3_file
         
-        if wav_file.exists():
+        if audio_file.exists():
             try:
                 import pygame
                 if not pygame.mixer.get_init():
                     pygame.mixer.init()
-                pygame.mixer.music.load(str(wav_file))
+                pygame.mixer.music.load(str(audio_file))
                 pygame.mixer.music.play()
                 self.veo3_stop_btn.configure(state="normal")
-                self.veo3_play_btn.configure(text="▶️ Playing...")
+                self.veo3_play_btn.configure(text="🔊 Playing...")
             except ImportError:
                 # Fallback: use system player
-                os.startfile(str(wav_file))
+                os.startfile(str(audio_file))
             except Exception as e:
                 messagebox.showerror("Error", f"Cannot play audio: {e}")
         else:
-            messagebox.showinfo("No Audio", f"Audio file not found: {wav_file.name}")
+            messagebox.showinfo("No Audio", f"Audio file not found: {wav_file.name}\nTry checking the output folder.")
     
     def _stop_veo3_audio(self):
         """Stop audio playback."""
@@ -1695,7 +1865,7 @@ class TabbedApp(ctk.CTk):
             import pygame
             if pygame.mixer.get_init():
                 pygame.mixer.music.stop()
-            self.veo3_play_btn.configure(text="▶️ Play Audio")
+            self.veo3_play_btn.configure(text="▶️ Play")
             self.veo3_stop_btn.configure(state="disabled")
         except:
             pass
