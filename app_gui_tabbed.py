@@ -24,6 +24,14 @@ except ImportError:
     RAY_AVAILABLE = False
     print("Warning: Ray not installed. Veo3 distributed processing disabled.")
 
+# Resolve app directory (handles PyInstaller frozen mode)
+def _get_app_dir():
+    if getattr(sys, 'frozen', False):
+        return Path(sys.executable).parent.resolve()
+    return Path(__file__).parent.resolve()
+
+APP_DIR = _get_app_dir()
+
 # Modern dark theme
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
@@ -58,6 +66,9 @@ class TabbedApp(ctk.CTk):
         self.lyrics_synced = False
         self.is_generating = False
         
+        # Track all child processes for cleanup on close
+        self._child_processes: list = []
+        
         # Veo3 state
         self.veo3_jobs: Dict[str, Dict] = {}
         self.veo3_processor = None
@@ -90,7 +101,27 @@ class TabbedApp(ctk.CTk):
                 print(f"Ray init warning: {e} (Veo3 will use direct processing)")
     
     def _on_close(self):
-        """Clean shutdown."""
+        """Clean shutdown — kill all child processes instantly."""
+        # Kill all tracked child processes and their process trees
+        for proc in self._child_processes:
+            try:
+                if proc.poll() is None:  # Still running
+                    # Use taskkill /T /F to kill the entire process tree on Windows
+                    if sys.platform == 'win32':
+                        subprocess.run(
+                            ['taskkill', '/F', '/T', '/PID', str(proc.pid)],
+                            capture_output=True, timeout=5
+                        )
+                    else:
+                        import signal
+                        os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+            except Exception:
+                try:
+                    proc.kill()  # Fallback: force kill
+                except Exception:
+                    pass
+        self._child_processes.clear()
+        
         if RAY_AVAILABLE and ray.is_initialized():
             ray.shutdown()
         self.destroy()
@@ -702,8 +733,14 @@ class TabbedApp(ctk.CTk):
             self.after(0, update)
             
         except Exception as e:
+            import traceback
+            error_msg = str(e) if str(e) and str(e) != "None" else repr(e)
+            traceback.print_exc()  # Print full trace to console for debugging
             def update():
-                self.lyrics_status.configure(text=f"❌ Error: {str(e)[:50]}", text_color=COLORS["accent"])
+                self.lyrics_status.configure(
+                    text=f"❌ Error: {error_msg[:80]}",
+                    text_color=COLORS["accent"]
+                )
                 self.generate_lyrics_btn.configure(state="normal", text="🎤 Auto-Transcribe")
             self.after(0, update)
             
@@ -782,24 +819,26 @@ class TabbedApp(ctk.CTk):
     def _run_video_generation(self):
         """Run video generation in background."""
         try:
-            app_dir = Path(__file__).parent.resolve()
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             
-            output_dir = app_dir / "outputs"
+            output_dir = APP_DIR / "outputs"
             output_dir.mkdir(exist_ok=True)
             
             style = self.style_var.get()
             self.output_path = output_dir / f"viz_{self.audio_path.stem}_{style}_{timestamp}.mp4"
             
-            # Build command
-            cmd = [
-                sys.executable, str(app_dir / "main.py"), "visualize",
+            # Build command (frozen .exe uses --run-module, normal uses main.py)
+            if getattr(sys, 'frozen', False):
+                cmd = [sys.executable, "--run-module", "main", "visualize"]
+            else:
+                cmd = [sys.executable, str(APP_DIR / "main.py"), "visualize"]
+            cmd.extend([
                 "--audio", str(self.audio_path.resolve()),
                 "--style", style,
                 "--palette", self.palette_var.get(),
                 "--lyrics-style", self.text_style_var.get(),
                 "--output", str(self.output_path)
-            ]
+            ])
             
             if self.format_var.get() == "vertical":
                 cmd.append("--vertical")
@@ -837,6 +876,7 @@ class TabbedApp(ctk.CTk):
                 errors='replace',
                 env=env
             )
+            self._child_processes.append(process)
             
             last_lines = []
             for line in process.stdout:
@@ -927,10 +967,9 @@ class TabbedApp(ctk.CTk):
     def _run_ai_generation(self):
         """Run AI video generation in background."""
         try:
-            app_dir = Path(__file__).parent.resolve()
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             
-            output_dir = app_dir / "outputs"
+            output_dir = APP_DIR / "outputs"
             output_dir.mkdir(exist_ok=True)
             
             mode = self.ai_mode_var.get()
@@ -946,14 +985,18 @@ class TabbedApp(ctk.CTk):
             mode = self.ai_mode_var.get()
             cli_command = "generate-v3" if mode == "v3" else "generate"
             
-            cmd = [
-                sys.executable, str(app_dir / "main.py"), cli_command,
+            # Build command (frozen .exe uses --run-module, normal uses main.py)
+            if getattr(sys, 'frozen', False):
+                cmd = [sys.executable, "--run-module", "main", cli_command]
+            else:
+                cmd = [sys.executable, str(APP_DIR / "main.py"), cli_command]
+            cmd.extend([
                 "--audio", str(self.audio_path.resolve()),
                 "--prompt", prompt,
                 "--duration", duration,
                 "--effects", effects,
                 "--output", str(self.ai_output_path)
-            ]
+            ])
             
             # Note: generate-v3 doesn't support --lyrics-file, lyrics will be included in prompt
             
@@ -974,6 +1017,7 @@ class TabbedApp(ctk.CTk):
                 errors='replace',
                 env=env
             )
+            self._child_processes.append(process)
             
             last_lines = []
             for line in process.stdout:

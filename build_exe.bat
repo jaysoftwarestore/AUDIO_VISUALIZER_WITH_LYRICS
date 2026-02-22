@@ -26,6 +26,19 @@ pyinstaller --noconfirm --onedir --windowed ^
     --add-data "beat_sync_engine.py;." ^
     --add-data "effects_layer.py;." ^
     --add-data "utils;utils" ^
+    --add-data "veo3_preprocessor.py;." ^
+    --add-data "lyrics_sync.py;." ^
+    --add-data "llm_prompt_generator.py;." ^
+    --add-data "lyrics_parser.py;." ^
+    --add-data "advanced_audio.py;." ^
+    --add-data "whisper_sync.py;." ^
+    --add-data "camera_effects.py;." ^
+    --add-data "kinetic_text.py;." ^
+    --add-data "lyrics_overlay.py;." ^
+    --add-data "lyrics_templates.py;." ^
+    --add-data "preset_manager.py;." ^
+    --add-data "audio_visualizer.py;." ^
+    --add-data "presets;presets" ^
     --hidden-import=torch ^
     --hidden-import=diffusers ^
     --hidden-import=transformers ^
@@ -36,8 +49,11 @@ pyinstaller --noconfirm --onedir --windowed ^
     --hidden-import=scipy ^
     --hidden-import=pydantic ^
     --hidden-import=loguru ^
+    --hidden-import=whisper ^
+    --hidden-import=soundfile ^
     --collect-all customtkinter ^
-    app_gui.py
+    --exclude-module tensorboard ^
+    app_gui_tabbed.py
 
 echo.
 echo ========================================
